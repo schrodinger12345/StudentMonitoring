@@ -1,15 +1,76 @@
 <!DOCTYPE html>
 <html>
+<head>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .container { display: flex; gap: 20px; }
+    .video-section { flex: 1; }
+    .logs-section { flex: 1; border: 1px solid #ccc; padding: 15px; border-radius: 5px; }
+    #video { width: 100%; max-width: 640px; }
+    .status { margin: 10px 0; }
+    .status p { margin: 5px 0; }
+    .log-list { max-height: 300px; overflow-y: auto; }
+    .log-entry { padding: 8px; border-bottom: 1px solid #eee; }
+    .log-entry:hover { background-color: #f5f5f5; }
+  </style>
+</head>
 <body>
   <h2>Live Emotion & Gaze Stream</h2>
-  <img id="video" width="640"/>
+  <div class="container">
+    <div class="video-section">
+      <img id="video" width="640"/>
+      <div class="status">
+        <p>Focus: <span id="focus">--</span></p>
+        <p>Mood: <span id="mood">--</span></p>
+        <p>Inattentive (s): <span id="inatt">0</span></p>
+      </div>
+    </div>
+    <div class="logs-section">
+      <h3>Inattentive Sessions</h3>
+      <div class="log-list" id="logList">
+        <p style="color: #999;">No logs yet</p>
+      </div>
+    </div>
+  </div>
 
   <script>
-    const ws = new WebSocket("ws://localhost:8000/WS/video");
+    const ws = new WebSocket("ws://localhost:8000/ws/video");
     const img = document.getElementById("video");
+    const focusEl = document.getElementById("focus");
+    const moodEl = document.getElementById("mood");
+    const inattEl = document.getElementById("inatt");
+    const logListEl = document.getElementById("logList");
 
     ws.onmessage = (event) => {
-      img.src = "data:image/jpeg;base64," + event.data;
+      try {
+        const payload = JSON.parse(event.data);
+        img.src = "data:image/jpeg;base64," + payload.frame;
+        focusEl.textContent = payload.focus;
+        moodEl.textContent = payload.mood;
+        inattEl.textContent = payload.inattentive_seconds;
+
+        // Update logs
+        if (payload.logs && payload.logs.length > 0) {
+          logListEl.innerHTML = "";
+          payload.logs.forEach((log, index) => {
+            const logDiv = document.createElement("div");
+            logDiv.className = "log-entry";
+            const startTime = new Date(log.start).toLocaleTimeString();
+            logDiv.innerHTML = `<strong>#${index + 1}</strong><br/>Start: ${startTime}<br/>Duration: ${log.duration_sec}s`;
+            logListEl.appendChild(logDiv);
+          });
+        }
+      } catch (e) {
+        console.error("Bad message", e);
+      }
+    };
+
+    ws.onerror = () => {
+      console.error("WebSocket error");
+    };
+
+    ws.onclose = () => {
+      console.log("WebSocket closed");
     };
   </script>
 </body>
