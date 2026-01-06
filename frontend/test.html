@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <h2>Live Emotion & Gaze Stream</h2>
+  <img id="video" width="640"/>
+
+  <script>
+    const ws = new WebSocket("ws://localhost:8000/WS/video");
+    const img = document.getElementById("video");
+
+    ws.onmessage = (event) => {
+      img.src = "data:image/jpeg;base64," + event.data;
+    };
+  </script>
+</body>
+</html>
