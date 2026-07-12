@@ -21,7 +21,15 @@ mp_face_mesh = mp.solutions.face_mesh.FaceMesh(
     static_image_mode=False, max_num_faces=1, min_detection_confidence=0.55, min_tracking_confidence=0.55
 )
 mp_drawing = mp.solutions.drawing_utils
-webcam = cv2.VideoCapture(1)
+
+# Lazy webcam — opened on first WebSocket connection, shared across calls
+_webcam = None
+
+def _get_webcam():
+    global _webcam
+    if _webcam is None or not _webcam.isOpened():
+        _webcam = cv2.VideoCapture(0)
+    return _webcam
 
 @app.websocket("/ws/video")
 @app.websocket("/ws/face")
@@ -29,12 +37,17 @@ webcam = cv2.VideoCapture(1)
 @app.websocket("/WS/face")
 async def face_monitoring(websocket: WebSocket):
     await websocket.accept()
+
+    # Parse submission_id from query string (if provided by exam page)
+    submission_id = websocket.query_params.get("submission_id", None)
+
     start_time = None
     alert_active = False
     log_start_time = None
     emotion_buffer = deque(maxlen=7)
     inattentive_logs = []  # Store inattentive session logs
 
+    webcam = _get_webcam()
     try:
         while webcam.isOpened():
             try:
@@ -119,6 +132,13 @@ async def face_monitoring(websocket: WebSocket):
                                 # Keep only last 20 logs
                                 if len(inattentive_logs) > 20:
                                     inattentive_logs.pop(0)
+                                # Persist to shared store for API access
+                                if submission_id:
+                                    try:
+                                        from api import ATTENTION_LOGS
+                                        ATTENTION_LOGS[submission_id] = list(inattentive_logs)
+                                    except ImportError:
+                                        pass
                             alert_active = False
                             log_start_time = None
                             start_time = None
@@ -196,7 +216,7 @@ async def face_monitoring(websocket: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
-        webcam.release()
+        # Don't release the shared webcam here — it's reused across connections
         cv2.destroyAllWindows()
 
 
